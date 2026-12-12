@@ -346,6 +346,7 @@ namespace XUIHelper.Core
 
         public static List<XUProperty>? TryReadObjectProperty(this XUR8 xur, BinaryReader reader, XUPropertyDefinition propertyDefinition)
         {
+            int? pendingIndex = null;
             try
             {
                 if (propertyDefinition.Type != XUPropertyDefinitionTypes.Object)
@@ -354,16 +355,33 @@ namespace XUIHelper.Core
                     return null;
                 }
 
-                int compoundDataIndex = (int)reader.ReadPackedUInt();
+                int compoundDataIndex = checked((int)reader.ReadPackedUInt());
                 xur.Logger?.Here()?.Verbose("Got a compound data index of {0}.", compoundDataIndex);
 
-                if(compoundDataIndex >= 0 && compoundDataIndex < xur.CompoundPropertyDatas.Count)
+                if (xur.CountHeader is XUR8CountHeader countHeader &&
+                    (compoundDataIndex < 0 || compoundDataIndex >= countHeader.SharedCompoundPropertiesArrayCount))
                 {
-                    List<XUProperty> retList = new List<XUProperty>(xur.CompoundPropertyDatas[compoundDataIndex]);
+                    xur.Logger?.Here().Error("Compound array index {0} is outside the declared slot count {1}.",
+                        compoundDataIndex, countHeader.SharedCompoundPropertiesArrayCount);
+                    return null;
+                }
+
+                if (xur.ReadCompoundPropertySlots.TryGetValue(compoundDataIndex, out List<XUProperty>? existingProperties))
+                {
+                    if (existingProperties == null)
+                    {
+                        xur.Logger?.Here().Error("Compound array index {0} recursively references an incomplete slot.", compoundDataIndex);
+                        return null;
+                    }
+
+                    List<XUProperty> retList = new List<XUProperty>(existingProperties);
                     xur.Logger?.Here()?.Verbose("Found with the index, returning {0} properties.", retList.Count);
                     return retList;
                 }
 
+                // A new slot is not available for references until its nested payload is complete.
+                xur.ReadCompoundPropertySlots.Add(compoundDataIndex, null);
+                pendingIndex = compoundDataIndex;
                 xur.Logger?.Here()?.Verbose("Didn't find data with the index, creating new.");
                 XUClass? compoundClass = null;
                 switch (propertyDefinition.Name)
@@ -431,12 +449,21 @@ namespace XUIHelper.Core
                 }
 
                 xur.CompoundPropertyDatas.Add(compoundProperties);
+                xur.ReadCompoundPropertySlots[compoundDataIndex] = compoundProperties;
+                pendingIndex = null;
                 return compoundProperties;
             }
             catch (Exception ex)
             {
                 xur.Logger?.Here().Error("Caught an exception when reading object property {0}, returning null. The exception is: {1}", propertyDefinition.Name, ex);
                 return null;
+            }
+            finally
+            {
+                if (pendingIndex.HasValue)
+                {
+                    xur.ReadCompoundPropertySlots.Remove(pendingIndex.Value);
+                }
             }
         }
 
