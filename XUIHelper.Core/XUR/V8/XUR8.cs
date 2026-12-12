@@ -14,6 +14,11 @@ namespace XUIHelper.Core
         public List<List<XUProperty>> CompoundPropertyDatas { get; set; } = new List<List<XUProperty>>();
         public List<List<XUProperty>> ReadPropertiesLists { get; set; } = new List<List<XUProperty>>();
 
+        // The binary loader uses explicit indices, not registration order.
+        // A null slot denotes a compound array currently being decoded.
+        internal Dictionary<int, List<XUProperty>?> ReadCompoundPropertySlots { get; } =
+            new Dictionary<int, List<XUProperty>?>();
+
         public XUR8(string filePath, ILogger? logger = null) : base(filePath, new XUR8Header(), new XUR8SectionsTable(), logger)
         {
 
