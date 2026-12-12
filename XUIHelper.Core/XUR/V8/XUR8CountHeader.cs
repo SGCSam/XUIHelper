@@ -119,7 +119,7 @@ namespace XUIHelper.Core
                 }
 
                 xur.Logger?.Here().Verbose("Verifying total unshared properties count.");
-                int totalUnsharedObjectPropertiesCount = rootObject.GetTotalUnsharedPropertiesCount();
+                int totalUnsharedObjectPropertiesCount = xur8.ReadPropertiesLists.Sum(properties => properties.GetV8PropertyEntryCount());
                 if (TotalUnsharedObjectPropertiesCount != totalUnsharedObjectPropertiesCount)
                 {
                     xur.Logger?.Here().Error("Mismatch between the total unshared object properties count, returning false. Expected: {0}, Actual: {1}", TotalUnsharedObjectPropertiesCount, totalUnsharedObjectPropertiesCount);
@@ -255,7 +255,7 @@ namespace XUIHelper.Core
                 xur.Logger?.Here().Verbose("Wrote total objects count of {0:X8}, {1} bytes.", objCount, objCountBytesWritten);
                 bytesWritten += objCountBytesWritten;
 
-                int totalUnsharedPropertiesCount = rootObject.GetTotalUnsharedPropertiesCount();
+                int totalUnsharedPropertiesCount = xur8.ReadPropertiesLists.Sum(properties => properties.GetV8PropertyEntryCount());
                 int totalUnsharedPropertiesCountBytesWritten = 0;
                 writer.WritePackedUInt((uint)totalUnsharedPropertiesCount, out totalUnsharedPropertiesCountBytesWritten);
                 xur.Logger?.Here().Verbose("Wrote total unshared properties count of {0:X8}, {1} bytes.", totalUnsharedPropertiesCount, totalUnsharedPropertiesCountBytesWritten);
