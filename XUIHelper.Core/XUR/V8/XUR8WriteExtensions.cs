@@ -422,9 +422,9 @@ namespace XUIHelper.Core
                     {
                         xur.Logger?.Here().Verbose("Compound property is indexed.");
                         List<object>? indexedPropertyValues = property.Value as List<object>;
-                        if (indexedPropertyValues == null)
+                        if (indexedPropertyValues == null || indexedPropertyValues.Count == 0)
                         {
-                            xur.Logger?.Here()?.Error("Indexed compound property value was not a list, returning null.");
+                            xur.Logger?.Here()?.Error("Indexed compound property requires a non-empty list, returning null.");
                             return null;
                         }
 
