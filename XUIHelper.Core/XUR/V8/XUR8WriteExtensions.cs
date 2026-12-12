@@ -321,21 +321,11 @@ namespace XUIHelper.Core
                     return compoundPropertiesIndexBytesWritten;
                 }
 
-                int childCompoundPropertiesCount = 0;
-                foreach(XUProperty childObjectProperty in objectProperties)
-                {
-                    childCompoundPropertiesCount += childObjectProperty.GetCompoundPropertiesCount();
-                }
-
+                // Serialize children first so the parent index reflects actual registrations,
+                // including any nested arrays that were reused instead of added.
+                using MemoryStream payload = new MemoryStream();
+                using BinaryWriter payloadWriter = new BinaryWriter(payload);
                 int bytesWritten = 0;
-
-                //We have to offset the index based upon how many child compound props we have
-                //So if we're writing XuiFigure, but also have XuiFigureFill and XuiFigureFillGradient set, we need to add 2
-                //So that FillGradient is 1st in the list, then Fill, then Figure
-                compoundPropertiesIndex = xur.CompoundPropertyDatas.Count + childCompoundPropertiesCount;
-                writer.Write((byte)compoundPropertiesIndex);   //Write the count as our index for this value
-                xur.Logger?.Here().Verbose("Didn't find existing compound properties, creating new as index {0}.", compoundPropertiesIndex);
-                bytesWritten++;
 
                 XUClass? compoundClass = null;
                 switch (propertyDefinition.Name)
@@ -390,7 +380,7 @@ namespace XUIHelper.Core
                 }
 
                 int objectPropertiesCountBytesWritten = 0;
-                writer.WritePackedUInt(objectPropertiesCount, out objectPropertiesCountBytesWritten);
+                payloadWriter.WritePackedUInt(objectPropertiesCount, out objectPropertiesCountBytesWritten);
                 xur.Logger?.Here().Verbose("Written object properties count of {0} for property {1}, {2} bytes.", objectPropertiesCount, propertyDefinition.Name, objectPropertiesCountBytesWritten);
                 bytesWritten += objectPropertiesCountBytesWritten;
 
@@ -411,7 +401,7 @@ namespace XUIHelper.Core
                 }
 
                 int propertyMaskBytesWritten = 0;
-                writer.WritePackedUInt(thisPropertyMask, out propertyMaskBytesWritten);
+                payloadWriter.WritePackedUInt(thisPropertyMask, out propertyMaskBytesWritten);
                 xur.Logger?.Here().Verbose("Written object mask of {0:X8} for property {1}, {2} bytes.", thisPropertyMask, propertyDefinition.Name, propertyMaskBytesWritten);
                 bytesWritten += propertyMaskBytesWritten;
 
@@ -429,7 +419,7 @@ namespace XUIHelper.Core
                         }
 
                         int indexedPropertyValuesCountBytesWritten = 0;
-                        writer.WritePackedUInt((uint)indexedPropertyValues.Count, out indexedPropertyValuesCountBytesWritten);
+                        payloadWriter.WritePackedUInt((uint)indexedPropertyValues.Count, out indexedPropertyValuesCountBytesWritten);
                         xur.Logger?.Here().Verbose("Written indexed property values count {0:X8} for property {1}, {2} bytes.", indexedPropertyValues.Count, propertyDefinition.Name, indexedPropertyValuesCountBytesWritten);
                         bytesWritten += indexedPropertyValuesCountBytesWritten;
 
@@ -437,7 +427,7 @@ namespace XUIHelper.Core
                         foreach (object indexedPropertyValue in indexedPropertyValues)
                         {
                             xur.Logger?.Here().Verbose("Writing {0} indexed compound property index {1}.", property.PropertyDefinition.Name, indexCount);
-                            int? propertyBytesWritten = xur.TryWriteProperty(writer, property, indexedPropertyValue);
+                            int? propertyBytesWritten = xur.TryWriteProperty(payloadWriter, property, indexedPropertyValue);
                             if (propertyBytesWritten == null)
                             {
                                 xur.Logger?.Here().Error("Property bytes written was null for indexed compound property {0} at index {1}, returning null.", property.PropertyDefinition.Name, indexCount);
@@ -451,7 +441,7 @@ namespace XUIHelper.Core
                     else
                     {
                         xur.Logger?.Here().Verbose("Compound property is not indexed.");
-                        int? propertyBytesWritten = xur.TryWriteProperty(writer, property, property.Value);
+                        int? propertyBytesWritten = xur.TryWriteProperty(payloadWriter, property, property.Value);
                         if (propertyBytesWritten == null)
                         {
                             xur.Logger?.Here().Error("Property bytes written was null for compound property {0}, returning null.", property.PropertyDefinition.Name);
@@ -462,8 +452,20 @@ namespace XUIHelper.Core
                     }
                 }
 
+                payloadWriter.Flush();
+                if (payload.Length != bytesWritten)
+                {
+                    throw new InvalidDataException("Compound property payload length does not match bytes written.");
+                }
+
+                int newCompoundPropertiesIndex = xur.CompoundPropertyDatas.Count;
+                writer.WritePackedUInt((uint)newCompoundPropertiesIndex, out int indexBytesWritten);
+                writer.Write(payload.ToArray());
+
                 xur.CompoundPropertyDatas.Add(objectProperties);
-                return bytesWritten;
+                xur.Logger?.Here().Verbose("Registered new compound properties at index {0}, {1} index bytes.",
+                    newCompoundPropertiesIndex, indexBytesWritten);
+                return checked(bytesWritten + indexBytesWritten);
             }
             catch (Exception ex)
             {
