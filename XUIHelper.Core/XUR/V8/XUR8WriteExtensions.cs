@@ -312,7 +312,7 @@ namespace XUIHelper.Core
                     return null;
                 }
 
-                int? compoundPropertiesIndex = xur.CompoundPropertyDatas.TryGetPropertiesListIndex(objectProperties);
+                int? compoundPropertiesIndex = xur.CompoundPropertyDatas.TryGetV8PropertiesListIndex(objectProperties);
                 if (compoundPropertiesIndex != null)
                 {
                     int compoundPropertiesIndexBytesWritten = 0;
