@@ -45,6 +45,7 @@ namespace XUIHelper.Core
                 xur.Logger?.Here().Verbose("Reading data from offset {0:X8}.", entry.Offset);
                 reader.BaseStream.Seek(entry.Offset, SeekOrigin.Begin);
 
+                ((XUR8)xur).ReadPropertiesLists.Clear();
                 XUObject dummyParent = new XUObject("");
                 RootObject = TryReadObject(xur, reader, ref dummyParent);
                 if (RootObject == null)
@@ -253,9 +254,10 @@ namespace XUIHelper.Core
                     }
                 }
 
-                if (retProperties.Count != propertiesCount)
+                int decodedEntryCount = retProperties.GetV8PropertyEntryCount();
+                if (decodedEntryCount != propertiesCount)
                 {
-                    xur.Logger?.Here().Error("Mismatch of properties count, returning null. Expected: {0}, Actual: {1}", propertiesCount, retProperties.Count);
+                    xur.Logger?.Here().Error("Mismatch of properties count, returning null. Expected: {0}, Actual: {1}", propertiesCount, decodedEntryCount);
                     return null;
                 }
 
@@ -292,7 +294,9 @@ namespace XUIHelper.Core
                     return null;
                 }
 
-                xur.Logger?.Here().Verbose("Built a total of {0} compound property datas.", xur8.CompoundPropertyDatas.Count);
+                xur8.ReadPropertiesLists.Clear();
+                xur8.CompoundPropertyDatas.Clear();
+                xur.Logger?.Here().Verbose("Writing DATA with empty property array registrations.");
                 int? bytesWritten = TryWriteObject(xur, writer, RootObject);
                 if (bytesWritten == null)
                 {
@@ -347,7 +351,7 @@ namespace XUIHelper.Core
 
                 if (xuObject.Properties.Count > 0)
                 {
-                    sharedPropertiesIndex = xur8.ReadPropertiesLists.TryGetPropertiesListIndex(xuObject.Properties);
+                    sharedPropertiesIndex = xur8.ReadPropertiesLists.TryGetV8PropertiesListIndex(xuObject.Properties);
                     if(sharedPropertiesIndex != null)
                     {
                         flags |= 0x8;
@@ -488,8 +492,9 @@ namespace XUIHelper.Core
                 int bytesWritten = 0;
 
                 int propertiesCountBytesWritten = 0;
-                writer.WritePackedUInt((uint)xuObject.Properties.Count, out propertiesCountBytesWritten);
-                xur.Logger?.Here().Verbose("Wrote object properties count of {0:X8}, {1} bytes.", xuObject.Properties.Count, propertiesCountBytesWritten);
+                int entryCount = xuObject.Properties.GetV8PropertyEntryCount();
+                writer.WritePackedUInt((uint)entryCount, out propertiesCountBytesWritten);
+                xur.Logger?.Here().Verbose("Wrote object properties count of {0:X8}, {1} bytes.", entryCount, propertiesCountBytesWritten);
                 bytesWritten += propertiesCountBytesWritten;
 
                 List<XUClass>? classList = XMLExtensionsManager.TryGetClassHierarchy(xuObject.ClassName);
@@ -563,14 +568,37 @@ namespace XUIHelper.Core
                     foreach (XUProperty property in classProperties[xuClass])
                     {
                         xur.Logger?.Here().Verbose("Writing {0} property.", property.PropertyDefinition.Name);
-                        int? propertyBytesWritten = xur.TryWriteProperty(writer, property, property.Value);
-                        if (propertyBytesWritten == null)
+                        if (property.PropertyDefinition.FlagsSet.Contains(XUPropertyDefinitionFlags.Indexed))
                         {
-                            xur.Logger?.Here().Error("Property bytes written was null for property {0}, returning null.", property.PropertyDefinition.Name);
-                            return null;
-                        }
+                            if (property.Value is not System.Collections.IList values || values.Count == 0)
+                            {
+                                return null;
+                            }
 
-                        bytesWritten += propertyBytesWritten.Value;
+                            writer.WritePackedUInt((uint)values.Count, out int countBytesWritten);
+                            bytesWritten += countBytesWritten;
+                            foreach (object value in values)
+                            {
+                                int? valueBytesWritten = xur.TryWriteProperty(writer, property, value);
+                                if (valueBytesWritten == null)
+                                {
+                                    return null;
+                                }
+
+                                bytesWritten += valueBytesWritten.Value;
+                            }
+                        }
+                        else
+                        {
+                            int? propertyBytesWritten = xur.TryWriteProperty(writer, property, property.Value);
+                            if (propertyBytesWritten == null)
+                            {
+                                xur.Logger?.Here().Error("Property bytes written was null for property {0}, returning null.", property.PropertyDefinition.Name);
+                                return null;
+                            }
+
+                            bytesWritten += propertyBytesWritten.Value;
+                        }
                     }
                 }
 
