@@ -45,6 +45,10 @@ namespace XUIHelper.Core
                 xur.Logger?.Here().Verbose("Reading data from offset {0:X8}.", entry.Offset);
                 reader.BaseStream.Seek(entry.Offset, SeekOrigin.Begin);
 
+                XUR8 xur8 = (XUR8)xur;
+                xur8.ReadCompoundPropertySlots.Clear();
+                xur8.CompoundPropertyDatas.Clear();
+
                 XUObject dummyParent = new XUObject("");
                 RootObject = TryReadObject(xur, reader, ref dummyParent);
                 if (RootObject == null)
@@ -52,6 +56,13 @@ namespace XUIHelper.Core
                     xur.Logger?.Here().Error("Root object was null, read must have failed, returning false.");
                     return false;
                 }
+
+                // Retain the public list in binary slot order for valid files while
+                // counting only arrays that were actually decoded.
+                xur8.CompoundPropertyDatas = xur8.ReadCompoundPropertySlots
+                    .OrderBy(slot => slot.Key)
+                    .Select(slot => slot.Value!)
+                    .ToList();
 
                 return true;
             }
