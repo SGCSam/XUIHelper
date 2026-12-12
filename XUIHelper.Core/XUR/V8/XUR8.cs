@@ -62,29 +62,41 @@ namespace XUIHelper.Core
             }
         }
 
-        public int GetSharedCompoundPropertiesCount()
+        // Count the runtime entries in one registered compound array.
+        // Nested arrays are registered separately; only their reference is counted here.
+        internal static int GetCompoundArrayEntryCount(List<XUProperty> properties)
         {
-            int retCount = 0;
-            foreach (List<XUProperty> properties in CompoundPropertyDatas)
+            int count = 0;
+            foreach (XUProperty property in properties)
             {
-                retCount += properties.Count;
-                foreach(XUProperty property in properties)
+                if (property.PropertyDefinition.FlagsSet.Contains(XUPropertyDefinitionFlags.Indexed))
                 {
-                    if(property.PropertyDefinition.Type == XUPropertyDefinitionTypes.Object)
+                    if (property.Value is not IList values)
                     {
-                        if(property.Value is IList list)
-                        {
-                            retCount += list.Count + 1;
-                        }
-                        else
-                        {
-                            retCount++;
-                        }
+                        throw new System.IO.InvalidDataException(
+                            $"Indexed compound property '{property.PropertyDefinition.Name}' has a non-list value.");
                     }
+
+                    count = checked(count + values.Count);
+                }
+                else
+                {
+                    count = checked(count + 1);
                 }
             }
 
-            return retCount;
+            return count;
+        }
+
+        public int GetSharedCompoundPropertiesCount()
+        {
+            int count = 0;
+            foreach (List<XUProperty> properties in CompoundPropertyDatas)
+            {
+                count = checked(count + GetCompoundArrayEntryCount(properties));
+            }
+
+            return count;
         }
 
         protected override IXURSection? TryCreateXURSectionForMagic(int Magic)
