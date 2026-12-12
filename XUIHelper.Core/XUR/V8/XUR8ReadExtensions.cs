@@ -18,7 +18,12 @@ namespace XUIHelper.Core
                 int indexCount = 1;
                 if (readIndex && propertyDefinition.FlagsSet.Contains(XUPropertyDefinitionFlags.Indexed))
                 {
-                    indexCount = (int)reader.ReadByte();
+                    indexCount = checked((int)reader.ReadPackedUInt());
+                    if (indexCount == 0)
+                    {
+                        xur.Logger?.Here().Error("Indexed property {0} has zero entries, returning null.", propertyDefinition.Name);
+                        return null;
+                    }
                     xur.Logger?.Here().Verbose("The property {0} is indexed and has an index count of {1}.", propertyDefinition.Name, indexCount);
                 }
 
