@@ -373,21 +373,8 @@ namespace XUIHelper.Core
                     return null;
                 }
 
-                uint objectPropertiesCount = 0;
-                foreach (XUProperty property in objectProperties)
-                {
-                    if (property.PropertyDefinition.FlagsSet.Contains(XUPropertyDefinitionFlags.Indexed))
-                    {
-                        uint indexedPropertiesCount = (uint)(property.Value as IList).Count;
-                        xur.Logger?.Here().Verbose("Property {0} is indexed, incrementing count by list count of {1}.", property.PropertyDefinition.Name, indexedPropertiesCount);
-                        objectPropertiesCount += indexedPropertiesCount;
-                    }
-                    else
-                    {
-                        xur.Logger?.Here().Verbose("Property {0} is not indexed, incrementing count by 1.", property.PropertyDefinition.Name);
-                        objectPropertiesCount++;
-                    }
-                }
+                uint objectPropertiesCount = checked(
+                    (uint)XUR8.GetCompoundArrayEntryCount(objectProperties));
 
                 int objectPropertiesCountBytesWritten = 0;
                 writer.WritePackedUInt(objectPropertiesCount, out objectPropertiesCountBytesWritten);
